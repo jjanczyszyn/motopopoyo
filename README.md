@@ -116,6 +116,11 @@ so a saved rental is recorded as paid unless she unticks it. The page is in
 simple Spanish (for Karen); server errors are mapped to plain Spanish in
 `src/lib/quickText.ts`.
 
+- **Two ways to say how long:** tap the number of days, or pick the return day
+  under "¿Qué día VUELVE?" (which sets the days and leaves the start alone).
+  A new rental that starts later than tomorrow asks "¿La moto sale el …?"
+  before saving, with "No, sale HOY" as the first answer. Both exist because
+  the return day kept being entered as the start day (data log, 2026-12-27).
 - **Same login as `/admin`** (username + password, `ADMIN_KAREN_PASSWORD` /
   `ADMIN_JJ_PASSWORD`), sharing its session, so signing in on one signs in both.
 - **Functions** (`convex/quick.ts`, all need an admin session): `me` (who's
@@ -202,6 +207,40 @@ one-off) applied this to older unpaid website bookings and queued existing
 electronic payments.
 - Same double-booking/maintenance guard as every other booking write; past
   rentals (back-fills) skip it. Helpers and tests: `convex/lib/quick.ts`.
+
+## Daily partner-inbox check
+
+Karen reports rentals, payments and services over WhatsApp as well as in the
+app, and the two drift apart. `scripts/partner-inbox/check.py` runs every day at
+08:10 on JJ's Mac (launchd, `co.popoyo.moto.partner-inbox.plist` in the same
+folder, with install commands in its header):
+
+```mermaid
+flowchart LR
+  WA[WhatsApp desktop DB<br/>on JJ's Mac] -->|read-only| S[check.py]
+  CX[(Convex prod)] -->|convex data, read-only| S
+  S -->|only if Karen wrote| M[claude -p, Sonnet, no tools]
+  M --> R[report .md + Mac notification]
+```
+
+- It opens WhatsApp so the local database syncs, reads the one chat named in
+  `~/Library/Application Support/popoyo-moto/partner-inbox/config.json`
+  (`{"chat_name_contains": "…"}`, never in git), photo captions included, and
+  stops there if Karen sent nothing since the last run.
+- Otherwise it exports recent rentals, payments and service sales from prod
+  (ID scans, OCR text and phone numbers are stripped), and asks Claude for
+  suggested work: missing rentals, wrong dates or prices, who collected,
+  duplicates, unanswered questions, unread photos and voice notes.
+- **One-time permission:** macOS hides other apps' data from background jobs.
+  Add Homebrew's `Python.app` (`/opt/homebrew/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/Resources/Python.app`)
+  under System Settings → Privacy & Security → Full Disk Access, or the job
+  stops with a notification saying so. Run from a terminal that already has
+  that access, it works as is: `python3 scripts/partner-inbox/check.py`.
+- Reports land in `…/partner-inbox/reports/YYYY-MM-DD.md`; the log is
+  `~/Library/Logs/co.popoyo.moto.partner-inbox.log`. **It only suggests.** Apply
+  changes in a session and record them in `docs/data-log.md`.
+- Cost: no new infrastructure. One Sonnet call on days Karen wrote, on the
+  Claude plan. Tests: `python3 -m unittest discover -s scripts/partner-inbox`.
 
 ## Usage & error log
 

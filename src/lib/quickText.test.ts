@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMoney, spanishError } from "./quickText";
+import { daysBetween, parseMoney, spanishError, startLooksLate } from "./quickText";
 
 describe("spanishError", () => {
   it("explains a double-booking", () => {
@@ -41,5 +41,26 @@ describe("parseMoney", () => {
   });
   it("is null for blanks and anything that isn't an amount", () => {
     for (const s of ["", "  ", "-5", "abc", "1e3", "1,000.50", "$5"]) expect(parseMoney(s)).toBeNull();
+  });
+});
+
+describe("daysBetween", () => {
+  it("counts whole days, across a year end too", () => {
+    expect(daysBetween("2026-12-27", "2027-01-03")).toBe(7);
+    expect(daysBetween("2026-11-12", "2026-11-14")).toBe(2);
+    expect(daysBetween("2026-11-14", "2026-11-12")).toBe(-2);
+    expect(daysBetween("2026-11-12", "2026-11-12")).toBe(0);
+  });
+});
+
+describe("startLooksLate", () => {
+  it("lets today and tomorrow through without a question", () => {
+    expect(startLooksLate("2026-12-27", "2026-12-27")).toBe(false);
+    expect(startLooksLate("2026-12-28", "2026-12-27")).toBe(false);
+    expect(startLooksLate("2026-12-20", "2026-12-27")).toBe(false); // back-filling a past rental
+  });
+  it("asks when the start is the return day of a rental that begins today", () => {
+    expect(startLooksLate("2027-01-03", "2026-12-27")).toBe(true);
+    expect(startLooksLate("2026-12-29", "2026-12-27")).toBe(true);
   });
 });

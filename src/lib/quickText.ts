@@ -20,3 +20,17 @@ export function parseMoney(s: string): number | null {
   const t = s.trim().replace(",", ".");
   return /^\d+(\.\d*)?$/.test(t) ? Number(t) : null;
 }
+
+/** Whole days from one ISO date (YYYY-MM-DD) to another; negative if `end` is earlier. */
+export function daysBetween(startISO: string, endISO: string): number {
+  return Math.round((Date.parse(`${endISO}T00:00:00Z`) - Date.parse(`${startISO}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * A new rental that starts later than tomorrow is worth one question before
+ * saving: in Dec 2026 most quick-add rentals had the return day entered as the
+ * start day, so a 7-day rental from today was saved as starting in 7 days.
+ */
+export function startLooksLate(startISO: string, todayISO: string): boolean {
+  return daysBetween(todayISO, startISO) > 1;
+}

@@ -1,4 +1,4 @@
-# Session handoff — 2026-11-22 22:28 UTC
+# Session handoff — 2026-12-28 00:30 UTC
 
 ## What this is
 
@@ -55,6 +55,31 @@ git, dev-vs-prod Convex split). Hand-made prod data changes are logged in
 - **Dashboard leads with all-time figures**: total revenue, each partner's
   earnings and share %, what each collected, and the balance between them,
   tapping through to Partner settlement.
+
+## Shipped 2026-12-27 (PR #24)
+
+- **Quick-add date slip.** Karen kept picking the return day as the start day
+  on `/new`, so rentals sat N days late. The page now has "¿Qué día VUELVE?"
+  (sets the days) and asks before saving a start later than tomorrow. Five
+  rentals re-dated, two missing rentals and three service sales added on prod;
+  revenue $8,333 → $8,483. Details and the open questions for Karen are in
+  `docs/data-log.md` (2026-12-27, "Still open").
+- **Daily partner-inbox check** (`scripts/partner-inbox/`, README section):
+  launchd job `co.popoyo.moto.partner-inbox`, 08:10 local, read-only. Reports in
+  `~/Library/Application Support/popoyo-moto/partner-inbox/reports/`. **Read the
+  latest report at the start of a moto session.**
+  - Blocked until the owner grants Full Disk Access to Homebrew's Python.app
+    (launchd can't read the WhatsApp database otherwise). From a terminal it
+    works: `python3 scripts/partner-inbox/check.py`.
+  - It calls `claude -p` on the plan login; that sign-in expires around
+    2027-01-03. `claude setup-token` gives unattended jobs a lasting one.
+  - The WhatsApp chat is read straight from the desktop app's local SQLite
+    database; photo captions live in `ZWAMEDIAITEM.ZTITLE` (the Dec 27 report
+    was a caption, and a text-only query misses it).
+- The KJ-DJYH-882 payment ($210) is now PayPal/JJ and *unverified*: confirm it
+  in PayPal, then mark it verified in admin → Payments.
+- Port 4173 may be taken by another project's server; Playwright then reuses
+  it and every spec fails. Serve on another port and set `E2E_BASE_URL`.
 
 ## Shipped 2026-11-22 (PR #21)
 
