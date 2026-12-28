@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Daily at 08:10 local: read the partner's WhatsApp chat, compare it with
-  production and write suggested work to
+  Daily at 08:10 local: read the one chat with the partner through the local
+  Beeper API, compare it with production and write suggested work to
   ~/Library/Application Support/popoyo-moto/partner-inbox/reports/. Read-only.
-  Local, not a cloud routine: the WhatsApp database lives on this Mac.
+  Local, not a cloud routine: Beeper Desktop serves its API on this Mac.
 
     cp scripts/partner-inbox/co.popoyo.moto.partner-inbox.plist ~/Library/LaunchAgents/
     launchctl bootstrap gui/$UID ~/Library/LaunchAgents/co.popoyo.moto.partner-inbox.plist

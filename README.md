@@ -217,28 +217,33 @@ folder, with install commands in its header):
 
 ```mermaid
 flowchart LR
-  WA[WhatsApp desktop DB<br/>on JJ's Mac] -->|read-only| S[check.py]
+  B[Beeper Desktop<br/>local API, one pinned chat] -->|GET messages only| S[check.py]
   CX[(Convex prod)] -->|convex data, read-only| S
   S -->|only if Karen wrote| M[claude -p, Sonnet, no tools]
   M --> R[report .md + Mac notification]
 ```
 
-- It opens WhatsApp so the local database syncs, reads the one chat named in
-  `~/Library/Application Support/popoyo-moto/partner-inbox/config.json`
-  (`{"chat_name_contains": "…"}`, never in git), photo captions included, and
-  stops there if Karen sent nothing since the last run.
-- Otherwise it exports recent rentals, payments and service sales from prod
-  (ID scans, OCR text and phone numbers are stripped), and asks Claude for
-  suggested work: missing rentals, wrong dates or prices, who collected,
-  duplicates, unanswered questions, unread photos and voice notes.
-- **One-time permission:** macOS hides other apps' data from background jobs.
-  Add Homebrew's `Python.app` (`/opt/homebrew/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/Resources/Python.app`)
-  under System Settings → Privacy & Security → Full Disk Access, or the job
-  stops with a notification saying so. Run from a terminal that already has
-  that access, it works as is: `python3 scripts/partner-inbox/check.py`.
+- **One chat only.** The chat is read through Beeper's local API
+  (`localhost:23373`). The single request the script can build is
+  `GET /v1/chats/<configured chat>/messages`: it never lists, searches or opens
+  another chat, never sends or marks anything read, and stops if a reply
+  contains a message from any other chat. Beeper tokens can't be limited to
+  one chat (their only scopes are `read` and `write`), so this limit lives in
+  the script and its tests.
+- Config, never in git:
+  `~/Library/Application Support/popoyo-moto/partner-inbox/config.json` with
+  `{"beeper_chat_id": "…", "beeper_token": "…"}`. `beeper_token` is optional
+  (a read-only token made in Beeper → Settings → Developers); without it the
+  script uses `BEEPER_ACCESS_TOKEN`.
+- If Karen sent nothing since the last run it stops there. Otherwise it exports
+  recent rentals, payments and service sales from prod (ID scans, OCR text and
+  phone numbers are stripped), and asks Claude for suggested work: missing
+  rentals, wrong dates or prices, who collected, duplicates, unanswered
+  questions, unread photos and voice notes.
 - Reports land in `…/partner-inbox/reports/YYYY-MM-DD.md`; the log is
   `~/Library/Logs/co.popoyo.moto.partner-inbox.log`. **It only suggests.** Apply
   changes in a session and record them in `docs/data-log.md`.
+- Beeper Desktop must be running (the job starts it if it isn't).
 - Cost: no new infrastructure. One Sonnet call on days Karen wrote, on the
   Claude plan. Tests: `python3 -m unittest discover -s scripts/partner-inbox`.
 

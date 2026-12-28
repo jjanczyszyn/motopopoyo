@@ -1,35 +1,46 @@
 #!/usr/bin/env python3
-"""Daily partner-inbox check: read the WhatsApp chat with the business partner,
-compare what she reported with what is in production, and write a short list of
-suggested work. It only reads: nothing is changed in WhatsApp or Convex.
+"""Daily partner-inbox check: read the one chat with the business partner
+through the local Beeper API, compare what she reported with what is in
+production, and write a short list of suggested work. It only reads: nothing is
+sent or changed in the chat or in Convex.
 
-Runs on the owner's Mac (the WhatsApp desktop database is local). No model is
-called on days with no new message from the partner.
+Runs on the owner's Mac (Beeper Desktop serves the API on localhost). No model
+is called on days with no new message from the partner.
+
+Chat access is pinned: the only Beeper request this script can make is
+`GET /v1/chats/<the configured chat>/messages`. It never lists, searches or
+opens any other chat, and never writes.
 
 Local config (never in git): ~/Library/Application Support/popoyo-moto/partner-inbox/config.json
-    {"chat_name_contains": "<part of the WhatsApp chat name>"}
+    {"beeper_chat_id": "<chat id>", "beeper_token": "<optional read-only token>"}
+Without `beeper_token` it uses BEEPER_ACCESS_TOKEN (environment, else the env
+block of ~/.claude/settings.json).
 """
 from __future__ import annotations
 
 import datetime as dt
+import html
 import json
 import os
-import sqlite3
+import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 HOME = Path.home()
 STATE_DIR = HOME / "Library/Application Support/popoyo-moto/partner-inbox"
-WA_DB = HOME / "Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite"
+BEEPER_URL = "http://localhost:23373"
 PROD = "tough-meadowlark-233"
-APPLE_EPOCH = 978307200  # WhatsApp stores seconds since 2001-01-01 UTC
 NICARAGUA = dt.timezone(dt.timedelta(hours=-6))
 CONTEXT_DAYS = 14  # earlier messages shown to the model as background
 DATA_DAYS = 120  # how far back rentals are compared
-MEDIA = {1: "photo", 2: "video", 3: "voice note (not transcribed)", 8: "document"}
+MEDIA = {"IMAGE": "photo", "VIDEO": "video", "VOICE": "voice note (not transcribed)",
+         "AUDIO": "voice note (not transcribed)", "FILE": "document", "STICKER": "sticker", "LOCATION": "location"}
 # Kept out of what the model sees: ID scans, OCR text, signatures, phone numbers.
 RES_FIELDS = ("code", "status", "bikeId", "startDate", "endDate", "days", "totalUSD",
               "source", "docFirstName", "docLastName", "notes", "payMethod", "createdAt")
@@ -58,53 +69,69 @@ def log(msg: str) -> None:
     print(f"{dt.datetime.now().isoformat(timespec='seconds')} {msg}", flush=True)
 
 
-def apple_to_dt(seconds: float) -> dt.datetime:
-    return dt.datetime.fromtimestamp(seconds + APPLE_EPOCH, dt.timezone.utc)
-
-
-def format_message(sent: dt.datetime, from_me: bool, kind: int, text: str | None,
-                   caption: str | None, is_new: bool) -> str:
-    """One chat line: Nicaragua time, speaker, media marker, text and caption."""
+def format_message(sent: dt.datetime, from_me: bool, kind: str, text: str | None, is_new: bool) -> str:
+    """One chat line: Nicaragua time, speaker, media marker and text (a photo's caption is its text)."""
     parts = []
     if kind in MEDIA:
         parts.append(f"[{MEDIA[kind]}]")
-    for piece in (text, caption):
-        if piece and piece.strip():
-            parts.append(" / ".join(piece.split("\n")))
+    if text and text.strip():
+        plain = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", "\n", text)))  # Beeper sends rich text
+        parts.append(" / ".join(line.strip() for line in plain.split("\n") if line.strip()))
     body = " ".join(parts) or "[no text]"
     stamp = sent.astimezone(NICARAGUA).strftime("%Y-%m-%d %H:%M")
     return f"{'NEW ' if is_new else '    '}{stamp} {'JJ' if from_me else 'Karen'}: {body}"
 
 
-def read_chat(db: Path, name_part: str, since: dt.datetime) -> list[dict]:
-    """Messages of the one chat whose name contains `name_part`, oldest first."""
-    try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        con.execute("select 1 from ZWACHATSESSION limit 1")
-    except sqlite3.OperationalError:
-        # macOS keeps other apps' data from background jobs. Under launchd this
-        # Python needs Full Disk Access (System Settings > Privacy & Security).
-        notify("Can't read WhatsApp: give Python Full Disk Access (see README).")
-        raise SystemExit(f"Cannot open the WhatsApp database. Grant Full Disk Access to {sys.executable}.")
-    try:
-        chats = con.execute(
-            "select Z_PK from ZWACHATSESSION where ZPARTNERNAME like ? order by ZLASTMESSAGEDATE desc",
-            (f"%{name_part}%",)).fetchall()
-        if not chats:
-            raise SystemExit("No WhatsApp chat matches the configured name.")
-        rows = con.execute(
-            """select m.Z_PK, m.ZMESSAGEDATE, m.ZISFROMME, m.ZMESSAGETYPE, m.ZTEXT, mi.ZTITLE
-               from ZWAMESSAGE m left join ZWAMEDIAITEM mi on mi.ZMESSAGE = m.Z_PK
-               where m.ZCHATSESSION = ? and m.ZMESSAGEDATE > ? order by m.ZMESSAGEDATE""",
-            (chats[0][0], since.timestamp() - APPLE_EPOCH)).fetchall()
-    finally:
-        con.close()
-    return [{"id": r[0], "sent": apple_to_dt(r[1]), "from_me": bool(r[2]), "kind": r[3] or 0,
-             "text": r[4], "caption": r[5]} for r in rows]
+def messages_url(chat_id: str, cursor: str | None = None) -> str:
+    """The one Beeper URL this script is allowed to request."""
+    if not chat_id or "/" in chat_id or "?" in chat_id:
+        raise ValueError("bad chat id")
+    url = f"{BEEPER_URL}/v1/chats/{urllib.parse.quote(chat_id, safe='')}/messages"
+    return url + (f"?cursor={urllib.parse.quote(cursor, safe='')}&direction=before" if cursor else "")
 
 
-def new_from_partner(messages: list[dict], last_seen_id: int) -> list[dict]:
-    return [m for m in messages if m["id"] > last_seen_id and not m["from_me"]]
+def parse_messages(items: list[dict], chat_id: str) -> list[dict]:
+    """Keep real messages of the pinned chat; drop reactions and hidden or deleted events."""
+    out = []
+    for m in items:
+        if m.get("chatID") != chat_id:
+            raise SystemExit("Beeper returned a message from another chat; stopping.")
+        if m.get("type") == "REACTION" or m.get("isHidden") or m.get("isDeleted"):
+            continue
+        out.append({"sort": int(m["sortKey"]), "from_me": bool(m.get("isSender")), "kind": m.get("type", "TEXT"),
+                    "text": m.get("text"),
+                    "sent": dt.datetime.fromisoformat(m["timestamp"].replace("Z", "+00:00"))})
+    return out
+
+
+def beeper_token(cfg: dict) -> str:
+    token = cfg.get("beeper_token") or os.environ.get("BEEPER_ACCESS_TOKEN")
+    if not token:
+        settings = HOME / ".claude/settings.json"
+        token = json.loads(settings.read_text()).get("env", {}).get("BEEPER_ACCESS_TOKEN") if settings.exists() else None
+    if not token:
+        raise SystemExit("No Beeper token: set beeper_token in config.json or BEEPER_ACCESS_TOKEN.")
+    return token
+
+
+def read_chat(chat_id: str, token: str, since: dt.datetime) -> list[dict]:
+    """Messages of the pinned chat since `since`, oldest first. GET only."""
+    out: list[dict] = []
+    cursor = None
+    for _ in range(40):  # 20 messages a page
+        req = urllib.request.Request(messages_url(chat_id, cursor), headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=30) as f:
+            page = json.load(f)
+        got = parse_messages(page.get("items", []), chat_id)
+        out += got
+        cursor = page.get("oldestCursor")
+        if not page.get("hasMore") or not cursor or any(m["sent"] < since for m in got):
+            break
+    return sorted((m for m in out if m["sent"] >= since), key=lambda m: m["sort"])
+
+
+def new_from_partner(messages: list[dict], last_seen: int) -> list[dict]:
+    return [m for m in messages if m["sort"] > last_seen and not m["from_me"]]
 
 
 def trim_reservations(rows: list[dict], bikes: dict[str, str], since_iso: str) -> list[dict]:
@@ -182,22 +209,29 @@ def main() -> None:
     (STATE_DIR / "reports").mkdir(exist_ok=True)
     cfg = json.loads((STATE_DIR / "config.json").read_text())
     state_file = STATE_DIR / "state.json"
-    state = json.loads(state_file.read_text()) if state_file.exists() else {"last_seen_id": 0}
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    last_seen = int(state.get("last_seen_sort", 0))
     force = "--force" in sys.argv
+    token = beeper_token(cfg)
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=CONTEXT_DAYS)
 
-    if "--no-sync" not in sys.argv:  # the database only updates while the desktop app runs
-        subprocess.run(["open", "-g", "-a", "WhatsApp"], capture_output=True)
-        time.sleep(60)
-
-    now = dt.datetime.now(dt.timezone.utc)
-    messages = read_chat(WA_DB, cfg["chat_name_contains"], now - dt.timedelta(days=CONTEXT_DAYS))
-    fresh = new_from_partner(messages, state["last_seen_id"])
+    try:
+        messages = read_chat(cfg["beeper_chat_id"], token, since)
+    except urllib.error.URLError:  # Beeper Desktop serves the API; start it and try once more
+        subprocess.run(["open", "-g", "-a", "Beeper Desktop"], capture_output=True)
+        time.sleep(90)
+        try:
+            messages = read_chat(cfg["beeper_chat_id"], token, since)
+        except urllib.error.URLError as e:
+            notify("Can't reach Beeper. Open Beeper Desktop and check its API is on.")
+            raise SystemExit(f"Beeper API not reachable: {e}")
+    fresh = new_from_partner(messages, last_seen)
     if not fresh and not force:
         log("no new messages from the partner; nothing to do")
         return
-    first_new = min((m["id"] for m in fresh), default=None)
-    chat = "\n".join(format_message(m["sent"], m["from_me"], m["kind"], m["text"], m["caption"],
-                                    first_new is not None and m["id"] >= first_new) for m in messages)
+    first_new = min((m["sort"] for m in fresh), default=None)
+    chat = "\n".join(format_message(m["sent"], m["from_me"], m["kind"], m["text"],
+                                    first_new is not None and m["sort"] >= first_new) for m in messages)
     data = production_snapshot()
     today = dt.datetime.now(NICARAGUA).date().isoformat()
     report = ask_model(f"{PROMPT}\nToday in Nicaragua: {today}\n\n## WhatsApp\n{chat}\n\n"
@@ -206,7 +240,7 @@ def main() -> None:
     out.write_text(f"# Karen inbox check, {dt.date.today().isoformat()}\n\n"
                    f"{len(fresh)} new message(s) from Karen.\n\n{report}\n")
     if messages:
-        state["last_seen_id"] = max(m["id"] for m in messages)
+        state["last_seen_sort"] = max(m["sort"] for m in messages)
     state["last_report"] = str(out)
     state_file.write_text(json.dumps(state))
     notify(f"{len(fresh)} new message(s). Report: {out.name}")
