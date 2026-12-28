@@ -68,14 +68,13 @@ git, dev-vs-prod Convex split). Hand-made prod data changes are logged in
   launchd job `co.popoyo.moto.partner-inbox`, 08:10 local, read-only. Reports in
   `~/Library/Application Support/popoyo-moto/partner-inbox/reports/`. **Read the
   latest report at the start of a moto session.**
-  - Blocked until the owner grants Full Disk Access to Homebrew's Python.app
-    (launchd can't read the WhatsApp database otherwise). From a terminal it
-    works: `python3 scripts/partner-inbox/check.py`.
+  - Since PR #25 it reads the chat through **Beeper's local API**, pinned to the
+    one chat in its config (GET messages only). No Full Disk Access needed;
+    verified end to end under launchd on 2026-12-27. It uses the read+write
+    `BEEPER_ACCESS_TOKEN`; a read-only token in `config.json` is the owner's to
+    create.
   - It calls `claude -p` on the plan login; that sign-in expires around
     2027-01-03. `claude setup-token` gives unattended jobs a lasting one.
-  - The WhatsApp chat is read straight from the desktop app's local SQLite
-    database; photo captions live in `ZWAMEDIAITEM.ZTITLE` (the Dec 27 report
-    was a caption, and a text-only query misses it).
 - The KJ-DJYH-882 payment ($210) is now PayPal/JJ and *unverified*: confirm it
   in PayPal, then mark it verified in admin → Payments.
 - Port 4173 may be taken by another project's server; Playwright then reuses

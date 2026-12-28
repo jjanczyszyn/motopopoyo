@@ -33,6 +33,10 @@
   is rotated. (#12)
 
 ### Changed
+- **The daily check of Karen's chat reads it through Beeper, and only that
+  chat.** It no longer opens WhatsApp's own database (which needed Full Disk
+  Access on the Mac). It asks Beeper for the messages of the one configured
+  chat and nothing else, and never sends or changes anything. (#25)
 - **"New rental" page asks for both days.** Under the number of days there is
   now **"¿Qué día VUELVE?"**: picking the return day sets the days, and the
   start day stays where it is. Saving a rental that starts later than tomorrow
