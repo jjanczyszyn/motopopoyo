@@ -31,6 +31,9 @@ jobs:
         env:
           VITE_CONVEX_URL: https://tough-meadowlark-233.convex.cloud
 
+      - name: Partner-inbox script tests
+        run: python3 -m unittest discover -s scripts/partner-inbox -p "test_*.py"
+
   # End-to-end against a real production build. Read-only specs — they never
   # create or mutate data in the Convex deployment they read from.
   e2e:

@@ -4,7 +4,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { errorText } from "../lib/convexError";
 import { track } from "../lib/telemetry";
-import { spanishError } from "../lib/quickText";
+import { daysBetween, spanishError, startLooksLate } from "../lib/quickText";
 import { LoginGate, useAdminAuth } from "./Admin";
 import { QuickServiceForm } from "./QuickService";
 import {
@@ -42,6 +42,9 @@ function QuickForm({
 }: { token: string; who: string; today: string; onLogout: () => void; top: React.ReactNode }) {
   const [start, setStart] = React.useState(today);
   const [days, setDays] = React.useState(1);
+  // Asked before saving a rental that starts later than tomorrow: the usual
+  // slip is picking the day the moto comes BACK as the day it leaves.
+  const [askStart, setAskStart] = React.useState(false);
   const [bikeId, setBikeId] = React.useState<Id<"bikes"> | null>(null);
   const [price, setPrice] = React.useState("");
   const [priceTouched, setPriceTouched] = React.useState(false);
@@ -89,15 +92,17 @@ function QuickForm({
   const canSave = !loading && !!bikeId && days >= 1 && price.trim() !== "" && Number.isFinite(priceNum) && priceNum >= 0 && !saving;
 
   const reset = () => {
-    setSaved(null); setEditId(null); setBikeId(null); setDays(1); setStart(today);
+    setSaved(null); setEditId(null); setBikeId(null); setDays(1); setStart(today); setAskStart(false);
     setPriceTouched(false); setName(""); setPaid(true); setError(null);
   };
 
-  const save = async () => {
+  const save = async (startDate: string = start, checked = false) => {
     if (!canSave || !bikeId) return;
+    if (!editId && !checked && startLooksLate(startDate, today)) { setAskStart(true); return; }
+    setAskStart(false);
     setSaving(true); setError(null);
     try {
-      const input = { adminToken: token, bikeId, startDate: start, days, priceUSD: priceNum, name: name.trim() || undefined, paid };
+      const input = { adminToken: token, bikeId, startDate, days, priceUSD: priceNum, name: name.trim() || undefined, paid };
       if (editId) {
         const r = await update({ ...input, id: editId });
         track("action", "quick:edited", { bookingCode: r.code });
@@ -179,7 +184,7 @@ function QuickForm({
           Hola {who} 👋 · <button onClick={onLogout} style={linkBtn}>Salir</button>
         </div>
 
-        <div style={label}>📅 ¿Qué día empieza?</div>
+        <div style={label}>📅 ¿Qué día SALE la moto?</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button style={chip(start === today)} onClick={() => setStart(today)}>Hoy</button>
           <button style={chip(start === addDays(today, 1))} onClick={() => setStart(addDays(today, 1))}>Mañana</button>
@@ -196,7 +201,7 @@ function QuickForm({
           <div style={{ flex: 1, textAlign: "center" }}>
             <div data-testid="quick-days" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{days}</div>
             <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 4 }}>
-              {nice(start)} → vuelve {nice(endDate)}
+              sale {nice(start)} → vuelve {nice(endDate)}
             </div>
           </div>
           <button aria-label="Un día más" style={{ ...chip(false), fontSize: 24, width: 56 }} onClick={() => setDays((d) => Math.min(120, d + 1))}>+</button>
@@ -206,6 +211,16 @@ function QuickForm({
             <button key={n} style={{ ...chip(days === n), flex: "0 0 auto" }} onClick={() => setDays(n)}>{n}</button>
           ))}
         </div>
+
+        <div style={label}>↩️ ¿Qué día VUELVE?</div>
+        <input
+          type="date" aria-label="Día que vuelve" data-testid="quick-return" value={endDate} min={addDays(start, 1)}
+          onChange={(e) => {
+            const n = e.target.value ? daysBetween(start, e.target.value) : 0;
+            if (n >= 1) setDays(Math.min(120, n));
+          }}
+          style={{ ...field, minHeight: 48 }}
+        />
 
         <div style={label}>🛵 ¿Qué moto?</div>
         {!opts ? (
@@ -311,7 +326,16 @@ function QuickForm({
         background: "rgba(255,255,255,.96)", borderTop: "1px solid var(--line)",
       }}>
         <div style={{ maxWidth: 480, margin: "0 auto" }}>
-          <button onClick={save} disabled={!canSave} style={{ ...bigBtn, opacity: canSave ? 1 : 0.4 }}>
+          {askStart && (
+            <div role="alertdialog" aria-label="Revisa el día" data-testid="quick-ask-start" style={{ marginBottom: 10, padding: 12, borderRadius: 12, background: "#fffbeb", border: "1px solid #fcd34d", fontSize: 16 }}>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>⚠️ ¿La moto sale el {nice(start)}?</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={() => { setStart(today); void save(today, true); }} style={{ ...field, flex: 1, fontWeight: 700 }}>No, sale HOY</button>
+                <button onClick={() => void save(start, true)} style={{ ...field, flex: 1, fontWeight: 600 }}>Sí, el {nice(start)}</button>
+              </div>
+            </div>
+          )}
+          <button onClick={() => void save()} disabled={!canSave} style={{ ...bigBtn, opacity: canSave ? 1 : 0.4 }}>
             {saving ? "Guardando…" : !bikeId ? "Toca una moto 👆" : `✅ ${editId ? "Guardar cambios" : "Guardar"} · $${Number.isFinite(priceNum) ? priceNum : 0}`}
           </button>
         </div>

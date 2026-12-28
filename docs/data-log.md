@@ -74,3 +74,66 @@ All are status *returned*, source *whatsapp*, paid in cash to Karen.
   added, as it isn't clear which booking it belongs to.
 - Two bookings for Nov 7–10 (both bikes, same renter) are real per Karen's
   Nov 6 message; left as pending until the rental happens.
+
+---
+
+## 2026-12-27: quick-add dates entered as the return day, and two missed rentals
+
+**Why.** Karen reported on WhatsApp that a 7-day Yamaha rental starting Dec 27
+showed in the app as coming back on Jan 10. Checking every rental she entered on
+the quick-add page since November showed the same slip in most of them: the day
+the moto comes back was picked as the start day, so an N-day rental sat N days
+too late. Two rentals she reported in WhatsApp had never been entered, and no
+commission service had been logged.
+
+**Evidence.** Karen's WhatsApp messages (dates below) and each booking's
+creation time against its start date. Email was searched for PayPal receipts and
+none were found, so "who collected" follows Karen's messages.
+
+**How.** One-off script through the admin API (logged in as JJ), dry run first,
+then applied and read back. Table exports from before the change are kept
+locally, outside git. Changed rows carry `[fix 2026-12-27]` in their notes.
+
+**Effect.** All-time received revenue **$8,333 → $8,483** (+$150, the two added
+rentals). No bike has overlapping rentals after the change.
+
+### Dates corrected
+
+| Booking | Bike | Was | Now | Evidence |
+|---|---|---|---|---|
+| KJ-V79R-869 | Yamaha | Jan 3–10 | **Dec 27–Jan 3**, → active | Karen Dec 27: "27/12/2026-3/01/2027", "me marca que regresa el 10 de enero" |
+| KJ-UFWW-482 | Genesis blue | Nov 14–16 | **Nov 12–14**, → returned | Karen Nov 12: "Moto azul 12/11 al 14/11" |
+| KJ-ALN4-848 | Genesis blue | Nov 22–29 | **Nov 15–22**, → returned | Karen Nov 15: "klik azul, una semana, ya la anoté"; the old dates clash with the Nov 27 rental below |
+| KJ-JHNH-498 | Genesis blue | Nov 30–Dec 3 | **Nov 27–30**, → returned | Karen Nov 27: "Hoy renté la azul por 3 días" |
+| KJ-DJYH-882 | Genesis red | Dec 13–27 | **Nov 29–Dec 13**, → returned | Karen Nov 27 and 29: two weeks from Sunday Nov 29 |
+
+Each booking's payment date moved to the real start day. The KJ-DJYH-882
+payment ($210) also changed from cash collected by Karen to **PayPal collected
+by JJ** (Karen Nov 29: "Pagó por PayPal a JJ") and is marked *unverified* until
+JJ checks PayPal.
+
+### Rentals added (only reported in WhatsApp)
+
+| Booking | Rental | Bike | Price | Evidence |
+|---|---|---|---|---|
+| KJ-P9E8-114 | Sep 9–13 | Yamaha | $80, cash to Karen (assumed) | Karen Nov 6 (name + dates + price) |
+| KJ-3FDK-555 | Nov 8–12 | Genesis blue | $70, PayPal to JJ | Karen Nov 8 (name + dates + price); JJ confirmed receipt in the chat |
+
+### Other changes
+
+- KJ-GKDX-555 and KJ-E5M5-760 (Nov 7–10, both paid): pending → returned.
+- Three service sales logged: prenatal massage $65 (cost $40) and spa pedicure
+  $35 (cost $20) on Nov 22, braids $35 (cost $20) on Dec 24. Commission $55.
+
+### Still open (ask Karen)
+
+- KJ-EDFY-402 (blue, Dec 19–21, entered late on Dec 17): probably Dec 17–19.
+- Entered together on Dec 10 with no WhatsApp message: KJ-BWY9-477 (Yamaha, Dec
+  13–16, 3 days, $60), KJ-HT9E-754 (Yamaha, Dec 10–11, 1 day, $60) and
+  KJ-BN9N-992 (blue, Dec 12–14). The two Yamaha rows look like one 3-day rental
+  from Dec 10 saved twice, which would overstate revenue by $60.
+- Karen Nov 27: Yamaha rented for 3 days. The app only has a website booking for
+  Nov 24–Dec 1 (KJ-ENXH-587, still pending, card payment recorded).
+- KJ-JNTG-458 (Yamaha, Nov 10–21, $170, still pending): recorded as cash to
+  Karen, but on Nov 8 Karen asked for JJ's account details for this client.
+- Karen Dec 17: "estoy rentando las dos automatic". Only the blue one is in the app.

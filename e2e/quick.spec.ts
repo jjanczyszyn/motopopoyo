@@ -88,6 +88,15 @@ test("signed in, the quick-add form fills in the list price and fits the screen"
   await expect(page.getByTestId("quick-bikes")).toHaveAttribute("data-loading", "false");
   await expect(page.getByLabel("Precio en dólares")).toHaveValue(/^\d+(\.\d+)?$/);
 
+  // Picking the day it comes back sets the number of days; the start stays put.
+  const startDay = await page.getByLabel("Día que empieza").inputValue();
+  const back = new Date(`${startDay}T00:00:00Z`);
+  back.setUTCDate(back.getUTCDate() + 7);
+  await page.getByTestId("quick-return").fill(back.toISOString().slice(0, 10));
+  await expect(page.getByTestId("quick-days")).toHaveText("7");
+  await expect(page.getByLabel("Día que empieza")).toHaveValue(startDay);
+  await expect(page.getByTestId("quick-bikes")).toHaveAttribute("data-loading", "false");
+
   // "Ya me pagó" starts ticked: rentals are paid in cash by default.
   await expect(page.getByTestId("quick-paid")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /Toca una moto/ })).toBeDisabled();

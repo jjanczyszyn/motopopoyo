@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- **Daily check of Karen's WhatsApp.** Every morning a job on JJ's Mac reads
+  the chat with Karen, compares what she reported with the rentals, payments and
+  services in the app, and writes a short list of suggested fixes. It only
+  reads; nothing is changed. Days with no new message cost nothing. (#PRNUM)
 - **Beauty reviews.** Customers of Popoyo Beauty can leave a review at
   `beauty.popoyo.co/review`. New reviews wait under admin → More → **Beauty
   reviews**, where an owner publishes or hides each one; Home shows how many are
@@ -29,6 +33,12 @@
   is rotated. (#12)
 
 ### Changed
+- **"New rental" page asks for both days.** Under the number of days there is
+  now **"¿Qué día VUELVE?"**: picking the return day sets the days, and the
+  start day stays where it is. Saving a rental that starts later than tomorrow
+  first asks "¿La moto sale el …?" with **"No, sale HOY"** one tap away. Most
+  rentals Karen added in Nov–Dec 2026 had the return day entered as the start
+  day; the affected rentals were corrected (see `docs/data-log.md`). (#PRNUM)
 - **Website bookings count as paid as soon as they're made.** Cash is counted
   on the hand-off day and collected by Karen. Electronic payments are counted
   right away but flagged "⚠ unverified" in the admin until they're checked

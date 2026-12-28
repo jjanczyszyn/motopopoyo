@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Daily at 08:10 local: read the partner's WhatsApp chat, compare it with
+  production and write suggested work to
+  ~/Library/Application Support/popoyo-moto/partner-inbox/reports/. Read-only.
+  Local, not a cloud routine: the WhatsApp database lives on this Mac.
+
+    cp scripts/partner-inbox/co.popoyo.moto.partner-inbox.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/co.popoyo.moto.partner-inbox.plist
+    launchctl kickstart -p gui/$UID/co.popoyo.moto.partner-inbox   # run it now
+    launchctl bootout gui/$UID/co.popoyo.moto.partner-inbox        # remove
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>co.popoyo.moto.partner-inbox</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/python3</string>
+    <string>/Users/jj/code/popoyo/moto/scripts/partner-inbox/check.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/jj/code/popoyo/moto</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>HOME</key><string>/Users/jj</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>10</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>/Users/jj/Library/Logs/co.popoyo.moto.partner-inbox.log</string>
+  <key>StandardErrorPath</key><string>/Users/jj/Library/Logs/co.popoyo.moto.partner-inbox.log</string>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>
