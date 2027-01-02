@@ -29,3 +29,6 @@ playwright/.cache/
 
 # Python
 __pycache__/
+
+# Git worktrees for parallel work
+.lanes

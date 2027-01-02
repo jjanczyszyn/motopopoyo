@@ -157,6 +157,10 @@
   the amount recorded; cent-rounding stops a booking sitting at an
   unclearable $0.004.
 
+### Security
+
+- Updated the Vite dev server to 6.4.6 (and Vitest to 3.2) to close an actively exploited remote code execution flaw (GHSA-p4f5-76q4-ffq7). It affected development machines running the server on the network, not the live site.
+
 ## Season pricing + review dates
 
 ### Added
